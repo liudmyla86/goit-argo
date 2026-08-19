@@ -1,0 +1,41 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: namespaces
+  namespace: infra-tools
+
+spec:
+  goTemplate: true
+  goTemplateOptions:
+    - missingkey=error
+
+  generators:
+    - git:
+        repoURL: https://github.com/liudmyla86/goit-argo.git
+        revision: main
+        directories:
+          - path: namespace/*
+
+  template:
+    metadata:
+      name: '{{.path.basenameNormalized}}'
+      namespace: infra-tools
+
+    spec:
+      project: default
+
+      source:
+        repoURL: https://github.com/liudmyla86/goit-argo.git
+        targetRevision: main
+        path: '{{.path.path}}'
+
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: '{{.path.basename}}'
+
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true
