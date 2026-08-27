@@ -1,0 +1,67 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+
+metadata:
+  name: minio
+  namespace: infra-tools
+
+spec:
+  project: default
+
+  source:
+    repoURL: https://charts.bitnami.com/bitnami
+    chart: minio
+    targetRevision: "17.0.21"
+
+    helm:
+      releaseName: minio
+      values: |
+        fullnameOverride: minio
+
+        global:
+          security:
+            allowInsecureImages: true
+
+        image:
+          repository: bitnamilegacy/minio
+
+        clientImage:
+          repository: bitnamilegacy/minio-client
+
+        mode: standalone
+
+        auth:
+          rootUser: mlflowadmin
+          rootPassword: mlflowadmin123
+
+        defaultBuckets: "mlflow-artifacts"
+
+        persistence:
+          enabled: false
+
+        tolerations:
+          - key: diagnostic
+            operator: Equal
+            value: hold
+            effect: NoSchedule
+
+        service:
+          type: ClusterIP
+          ports:
+            api: 9000
+
+        console:
+          enabled: false
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: mlflow
+
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

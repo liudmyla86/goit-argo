@@ -1,250 +1,1238 @@
-goit-argo GitOps Repository
+\# MLOps GitOps Repository — MLflow Experiment Tracking and Monitoring
 
-Project Description
 
-This repository stores Kubernetes manifests used by Argo CD for GitOps deployment.
 
-Argo CD is installed in an Amazon EKS cluster from the infrastructure repository:
+\## Project Description
+
+
+
+This repository contains Kubernetes and Argo CD manifests for deploying an MLOps experiment tracking and monitoring stack to Amazon EKS.
+
+
+
+The infrastructure is managed in a separate Terraform repository:
+
+
 
 https://github.com/liudmyla86/eks-vpc-cluster
 
-The ApplicationSet in this repository watches the directory pattern:
 
-namespace/*
 
-Each directory under namespace/ is automatically converted into an Argo CD Application.
+The current project demonstrates:
 
-Repository Structure
+
+
+\- GitOps deployment with Argo CD
+
+\- MLflow experiment tracking
+
+\- PostgreSQL as the MLflow backend store
+
+\- MinIO as the MLflow artifact store
+
+\- Prometheus PushGateway for custom ML metrics
+
+\- Prometheus for metrics collection
+
+\- Grafana for metrics visualization
+
+\- Training multiple ML models
+
+\- Logging parameters, metrics, and artifacts
+
+\- Automatically selecting and saving the best model
+
+
+
+\---
+
+
+
+\## Architecture
+
+
+
+The main MLOps workflow is:
+
+
+
+```text
+
+Python Training Script
+
+&#x20;       |
+
+&#x20;       | parameters / metrics / models
+
+&#x20;       v
+
+&#x20;     MLflow
+
+&#x20;     /    \\
+
+&#x20;    /      \\
+
+&#x20;   v        v
+
+PostgreSQL  MinIO
+
+&#x20;backend    artifacts
+
+
+
+
+
+Python Training Script
+
+&#x20;       |
+
+&#x20;       | accuracy / loss
+
+&#x20;       v
+
+&#x20;  PushGateway
+
+&#x20;       |
+
+&#x20;       v
+
+&#x20;   Prometheus
+
+&#x20;       |
+
+&#x20;       v
+
+&#x20;     Grafana
+
+```
+
+
+
+All infrastructure services are deployed to Kubernetes through Argo CD.
+
+
+
+\---
+
+
+
+\## Repository Structure
+
+
+
+```text
 
 goit-argo/
-├── applicationset.yaml
+
+│
+
+├── argocd/
+
+│   └── applications/
+
+│       ├── kube-prometheus-stack.yaml
+
+│       ├── minio.yaml
+
+│       ├── mlflow.yaml
+
+│       ├── postgres.yaml
+
+│       └── pushgateway.yaml
+
+│
+
+├── best\_model/
+
+│   ├── best\_model\_info.txt
+
+│   └── model.joblib
+
+│
+
+├── experiments/
+
+│   └── train\_and\_push.py
+
+│
+
 ├── namespace/
+
 │   ├── application/
+
 │   │   ├── demo-nginx.yaml
+
 │   │   └── ns.yaml
+
 │   └── infra-tools/
+
 │       └── ns.yaml
+
+│
+
+├── screenshots/
+
+│
+
+├── applicationset.yaml
+
+├── requirements.txt
+
 └── README.md
 
-Namespaces
+```
 
-application
 
-Defined in:
 
-namespace/application/ns.yaml
+\---
 
-This namespace contains the demo Nginx application.
 
-infra-tools
 
-Defined in:
+\# Argo CD Applications
 
-namespace/infra-tools/ns.yaml
 
-This namespace is used for infrastructure tools such as Argo CD.
 
-Demo Application
+Five Argo CD Applications are used for the MLOps stack.
 
-The demo application manifest is:
 
-namespace/application/demo-nginx.yaml
 
-It creates:
+\## MLflow
 
-Deployment: demo-nginx
-Namespace: application
-Replicas: 2
-Image: nginx:1.27-alpine
-Container port: 80
 
-ApplicationSet
 
-The file:
+MLflow is used for experiment tracking.
 
-applicationset.yaml
 
-creates an Argo CD ApplicationSet.
 
-It uses the Git directory generator and scans:
+It stores:
 
-namespace/*
 
-The discovered directories are:
 
-namespace/application
-namespace/infra-tools
+\- experiment runs
 
-For each directory, Argo CD creates an Application automatically.
+\- model parameters
 
-The sync policy is configured with:
+\- model metrics
 
-syncPolicy:
-  automated:
-    prune: true
-    selfHeal: true
+\- model artifacts
 
-This enables:
+\- model metadata
 
-automatic synchronization
 
-automatic cleanup of removed resources
 
-self-healing when cluster resources drift from Git
+Service:
 
-Bootstrap ApplicationSet
 
-After Argo CD is installed in the EKS cluster, apply the ApplicationSet once:
 
-kubectl apply -f applicationset.yaml
+```text
 
-Expected result:
+mlflow.mlflow.svc.cluster.local:5000
 
-applicationset.argoproj.io/namespaces created
+```
 
-Verify:
 
-kubectl get applicationsets -n infra-tools
 
-GitOps Workflow
+MLflow uses PostgreSQL as its backend database and MinIO as its artifact storage.
 
-The workflow is:
 
-Developer
-   |
-   | git push
-   v
-GitHub Repository
-   |
-   | ApplicationSet watches namespace/*
-   v
-Argo CD
-   |
-   | automatic sync
-   v
-Amazon EKS
-   |
-   v
-Kubernetes Deployment and Pods
 
-Git is the source of truth for the Kubernetes resources.
+\---
 
-Push Changes
 
-After changing Kubernetes manifests:
 
-git add .
-git commit -m "Update GitOps manifests"
-git push
+\## PostgreSQL
 
-Argo CD automatically detects the Git change and synchronizes the cluster.
 
-No manual kubectl apply is required for the demo application.
 
-Verify Argo CD Applications
+PostgreSQL is used as the MLflow backend store.
+
+
+
+Database:
+
+
+
+```text
+
+mlflow
+
+```
+
+
+
+Service:
+
+
+
+```text
+
+postgres.mlflow.svc.cluster.local:5432
+
+```
+
+
+
+MLflow database migrations are performed automatically during deployment.
+
+
+
+The database contains MLflow tables such as:
+
+
+
+```text
+
+experiments
+
+runs
+
+metrics
+
+params
+
+registered\_models
+
+model\_versions
+
+```
+
+
+
+\---
+
+
+
+\## MinIO
+
+
+
+MinIO provides S3-compatible object storage for MLflow artifacts.
+
+
+
+Service:
+
+
+
+```text
+
+minio.mlflow.svc.cluster.local:9000
+
+```
+
+
+
+Artifact bucket:
+
+
+
+```text
+
+mlflow-artifacts
+
+```
+
+
+
+MLflow model artifacts are stored in this bucket.
+
+
+
+\---
+
+
+
+\## Prometheus PushGateway
+
+
+
+PushGateway receives metrics generated by the ML training script.
+
+
+
+Service:
+
+
+
+```text
+
+pushgateway.monitoring.svc.cluster.local:9091
+
+```
+
+
+
+The script pushes:
+
+
+
+```text
+
+mlflow\_accuracy
+
+mlflow\_loss
+
+```
+
+
+
+Each metric contains the MLflow `run\_id` label.
+
+
+
+\---
+
+
+
+\## Prometheus and Grafana
+
+
+
+Prometheus and Grafana are deployed with:
+
+
+
+```text
+
+kube-prometheus-stack
+
+```
+
+
+
+Prometheus collects metrics from PushGateway.
+
+
+
+Grafana is used to visualize:
+
+
+
+```text
+
+mlflow\_accuracy
+
+mlflow\_loss
+
+```
+
+
+
+\---
+
+
+
+\# Verify Argo CD Applications
+
+
 
 Run:
+
+
+
+```bash
 
 kubectl get applications -n infra-tools
 
-Expected result:
+```
 
-NAME          SYNC STATUS   HEALTH STATUS
-application   Synced        Healthy
-infra-tools   Synced        Healthy
 
-This confirms that the ApplicationSet successfully discovered both directories under namespace/*.
-
-Verify Deployment
-
-Check the Deployment:
-
-kubectl get deploy -n application
 
 Expected result:
 
-NAME         READY   UP-TO-DATE   AVAILABLE
-demo-nginx   2/2     2            2
 
-Check the pods:
 
-kubectl get pods -n application
+```text
 
-Expected result: two demo-nginx pods with status:
+NAME                    SYNC STATUS   HEALTH STATUS
 
-Running
+kube-prometheus-stack   Synced        Healthy
 
-Access Demo Application
+minio                   Synced        Healthy
 
-Run:
+mlflow                  Synced        Healthy
 
-kubectl -n application port-forward deployment/demo-nginx 8081:80
+postgres                Synced        Healthy
+
+pushgateway             Synced        Healthy
+
+```
+
+
+
+This confirms that all MLOps services were successfully deployed through Argo CD.
+
+
+
+\---
+
+
+
+\# Verify Kubernetes Pods
+
+
+
+Check MLflow components:
+
+
+
+```bash
+
+kubectl get pods -n mlflow -o wide
+
+```
+
+
+
+Expected services:
+
+
+
+```text
+
+minio
+
+mlflow
+
+postgres
+
+```
+
+
+
+Check monitoring:
+
+
+
+```bash
+
+kubectl get pods -n monitoring -o wide
+
+```
+
+
+
+Expected components include:
+
+
+
+```text
+
+Grafana
+
+Prometheus
+
+Prometheus Operator
+
+PushGateway
+
+```
+
+
+
+\---
+
+
+
+\# Local Python Environment
+
+
+
+Install the required Python dependencies:
+
+
+
+```bash
+
+python -m pip install -r requirements.txt
+
+```
+
+
+
+The project uses:
+
+
+
+```text
+
+mlflow
+
+scikit-learn
+
+prometheus-client
+
+joblib
+
+boto3
+
+psycopg2-binary
+
+```
+
+
+
+\---
+
+
+
+\# Access MLflow Locally
+
+
+
+Create a port-forward:
+
+
+
+```bash
+
+kubectl port-forward -n mlflow svc/mlflow 5000:5000
+
+```
+
+
 
 Open:
 
-http://localhost:8081
 
-Expected page:
 
-Welcome to nginx!
+```text
 
-Open Argo CD UI
+http://localhost:5000
 
-Run:
+```
 
-kubectl -n infra-tools port-forward svc/argocd-server 8080:80
+
+
+\---
+
+
+
+\# Access PushGateway Locally
+
+
+
+Create another port-forward:
+
+
+
+```bash
+
+kubectl port-forward -n monitoring svc/pushgateway 9091:9091
+
+```
+
+
+
+PushGateway is available at:
+
+
+
+```text
+
+http://localhost:9091
+
+```
+
+
+
+\---
+
+
+
+\# Run ML Experiments
+
+
+
+With MLflow and PushGateway port-forwards running, execute:
+
+
+
+```bash
+
+python .\\experiments\\train\_and\_push.py
+
+```
+
+
+
+The script uses the Iris dataset and trains five Logistic Regression models with different hyperparameters.
+
+
+
+Experiments:
+
+
+
+```text
+
+C = 0.01
+
+C = 0.1
+
+C = 1.0
+
+C = 10.0
+
+C = 100.0
+
+```
+
+
+
+For every run, the script logs:
+
+
+
+\### Parameters
+
+
+
+```text
+
+C
+
+max\_iter
+
+model\_type
+
+dataset
+
+```
+
+
+
+\### Metrics
+
+
+
+```text
+
+accuracy
+
+loss
+
+```
+
+
+
+\### Artifacts
+
+
+
+A trained scikit-learn model is logged to MLflow for every run.
+
+
+
+\---
+
+
+
+\# Experiment Results
+
+
+
+Five MLflow runs were successfully completed.
+
+
+
+| C | max\_iter | Accuracy | Loss |
+
+|---:|---:|---:|---:|
+
+| 0.01 | 200 | 0.8000 | 0.6845 |
+
+| 0.1 | 200 | 0.8667 | 0.3800 |
+
+| 1.0 | 300 | 0.9333 | 0.1740 |
+
+| 10.0 | 300 | 1.0000 | 0.0833 |
+
+| 100.0 | 500 | 1.0000 | 0.0530 |
+
+
+
+\---
+
+
+
+\# Best Model
+
+
+
+The best model was selected by:
+
+
+
+1\. Highest accuracy
+
+2\. Lowest loss when accuracy is equal
+
+
+
+Best result:
+
+
+
+```text
+
+Model: Logistic Regression
+
+C: 100.0
+
+max\_iter: 500
+
+Accuracy: 1.0000
+
+Loss: 0.0530
+
+```
+
+
+
+Best MLflow Run ID:
+
+
+
+```text
+
+a65a650bace74ad6a1723d9682d08be2
+
+```
+
+
+
+The selected model is saved locally in:
+
+
+
+```text
+
+best\_model/
+
+```
+
+
+
+Files:
+
+
+
+```text
+
+best\_model/model.joblib
+
+best\_model/best\_model\_info.txt
+
+```
+
+
+
+\---
+
+
+
+\# MLflow Artifacts
+
+
+
+Each MLflow run contains a model artifact.
+
+
+
+The artifact includes files such as:
+
+
+
+```text
+
+MLmodel
+
+model.pkl
+
+conda.yaml
+
+python\_env.yaml
+
+requirements.txt
+
+```
+
+
+
+This confirms that trained models are stored and tracked by MLflow.
+
+
+
+\---
+
+
+
+\# Push Metrics to PushGateway
+
+
+
+The training script pushes the metrics:
+
+
+
+```text
+
+mlflow\_accuracy
+
+mlflow\_loss
+
+```
+
+
+
+Metrics can be verified directly with:
+
+
+
+```powershell
+
+(Invoke-WebRequest http://localhost:9091/metrics -UseBasicParsing).Content |
+
+Select-String "mlflow\_accuracy|mlflow\_loss"
+
+```
+
+
+
+Each experiment is identified by its MLflow `run\_id`.
+
+
+
+\---
+
+
+
+\# Grafana
+
+
+
+Create a Grafana port-forward:
+
+
+
+```bash
+
+kubectl port-forward -n monitoring svc/monitoring-grafana 3000:80
+
+```
+
+
 
 Open:
 
-http://localhost:8080
 
-The Argo CD UI should show:
 
-application   Synced / Healthy
-infra-tools   Synced / Healthy
+```text
 
-Troubleshooting
+http://localhost:3000
 
-During the first deployment, both Nginx pods remained in Pending.
+```
 
-The Kubernetes events were checked with:
 
-kubectl get events -n application --sort-by=.lastTimestamp
 
-The scheduler reported:
+In Grafana:
 
-0/2 nodes are available:
-1 Too many pods,
-1 node(s) had untolerated taint(s)
 
-The EKS CPU node group was scaled to provide additional scheduling capacity.
 
-After the additional CPU node became Ready, Kubernetes automatically scheduled both Nginx pods and Argo CD reported:
+```text
 
-Synced / Healthy
+Explore → Prometheus
 
-Result
+```
 
-This repository demonstrates:
 
-GitOps repository structure
 
-Kubernetes namespace manifests
+Query:
 
-Argo CD ApplicationSet
 
-Git directory generator
 
-automatic synchronization after git push
+```promql
 
-automatic pruning
+mlflow\_accuracy
 
-self-healing
+```
 
-Kubernetes Deployment creation
 
-pod health verification
 
-Argo CD health and sync status
+and:
 
-demo application access using kubectl port-forward
+
+
+```promql
+
+mlflow\_loss
+
+```
+
+
+
+Grafana displays metrics for all MLflow experiment runs.
+
+
+
+\---
+
+
+
+\# Screenshots
+
+
+
+\# Screenshots
+
+
+
+\## Argo CD Applications
+
+
+
+All required applications are Synced and Healthy.
+
+
+
+!\[Argo CD Applications](screenshots/argocd-applications.png)
+
+
+
+\## MLflow Experiment Runs
+
+
+
+Five Logistic Regression experiments were successfully completed.
+
+
+
+!\[MLflow Runs](screenshots/mlflow-runs.png)
+
+
+
+\## Best MLflow Run
+
+
+
+The best model used `C=100.0` and achieved accuracy `1.0`.
+
+
+
+!\[MLflow Best Run](screenshots/mlflow-best-run1.png)
+
+
+
+\## MLflow Model Artifacts
+
+
+
+The trained model and its MLflow artifacts were successfully stored.
+
+
+
+!\[MLflow Artifacts](screenshots/mlflow-artifacts.png)
+
+
+
+\## Grafana Metrics
+
+
+
+Prometheus successfully collected `mlflow\_accuracy` and `mlflow\_loss` metrics from PushGateway.
+
+
+
+!\[Grafana MLflow Metrics](screenshots/grafana-mlflow-metrics.png)
+
+The screenshots demonstrate:
+
+
+
+\- all Argo CD Applications are Synced and Healthy
+
+\- five MLflow experiment runs
+
+\- parameters and metrics of the best run
+
+\- MLflow model artifacts
+
+\- `mlflow\_accuracy` and `mlflow\_loss` in Grafana
+
+
+
+\---
+
+
+
+\# Previous GitOps Demo
+
+
+
+The repository also contains the previous Argo CD ApplicationSet exercise.
+
+
+
+The file:
+
+
+
+```text
+
+applicationset.yaml
+
+```
+
+
+
+uses the Git directory generator and watches:
+
+
+
+```text
+
+namespace/\*
+
+```
+
+
+
+The demo application is located in:
+
+
+
+```text
+
+namespace/application/
+
+```
+
+
+
+and deploys an Nginx application to Kubernetes.
+
+
+
+This part of the repository demonstrates automatic GitOps synchronization, pruning, and self-healing.
+
+
+
+\---
+
+
+
+\# GitOps Workflow
+
+
+
+The deployment workflow is:
+
+
+
+```text
+
+Developer
+
+&#x20;  |
+
+&#x20;  | git push
+
+&#x20;  v
+
+GitHub Repository
+
+&#x20;  |
+
+&#x20;  v
+
+Argo CD
+
+&#x20;  |
+
+&#x20;  | sync
+
+&#x20;  v
+
+Amazon EKS
+
+&#x20;  |
+
+&#x20;  v
+
+MLflow / PostgreSQL / MinIO / Prometheus / Grafana / PushGateway
+
+```
+
+
+
+Argo CD continuously compares the desired state with the Kubernetes cluster and automatically synchronizes changes.
+
+
+
+\---
+
+
+
+\# Result
+
+
+
+This project demonstrates a complete MLOps experiment tracking workflow using Kubernetes and GitOps.
+
+
+
+Implemented components:
+
+
+
+\- Amazon EKS
+
+\- Kubernetes
+
+\- Argo CD
+
+\- MLflow
+
+\- PostgreSQL
+
+\- MinIO
+
+\- Prometheus
+
+\- PushGateway
+
+\- Grafana
+
+\- Python
+
+\- scikit-learn
+
+
+
+The project successfully:
+
+
+
+\- deployed all services declaratively with Argo CD
+
+\- created an MLflow experiment
+
+\- trained five ML models
+
+\- logged model parameters
+
+\- logged accuracy and loss
+
+\- stored model artifacts in MinIO
+
+\- stored MLflow metadata in PostgreSQL
+
+\- pushed custom metrics to PushGateway
+
+\- collected metrics with Prometheus
+
+\- visualized metrics in Grafana
+
+\- automatically selected and saved the best model
+

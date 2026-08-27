@@ -1,0 +1,4 @@
+Best Run ID: a65a650bace74ad6a1723d9682d08be2
+Best Accuracy: 1.000000
+Best Loss: 0.053024
+Best Parameters: {'C': 100.0, 'max_iter': 500}

@@ -1,0 +1,100 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+
+metadata:
+  name: mlflow
+  namespace: infra-tools
+
+spec:
+  project: default
+
+  source:
+    repoURL: https://community-charts.github.io/helm-charts
+    chart: mlflow
+    targetRevision: "1.11.4"
+
+    helm:
+      releaseName: mlflow
+      values: |
+        fullnameOverride: mlflow
+
+        replicaCount: 1
+
+        image:
+          repository: burakince/mlflow
+          tag: "2.22.0"
+          pullPolicy: IfNotPresent
+
+        initImages:
+          mlflowDbMigration:
+            repository: burakince/mlflow
+            tag: "2.22.0"
+            pullPolicy: IfNotPresent
+
+        log:
+          enabled: false
+
+        nodeSelector:
+          workload: gpu
+
+        tolerations:
+          - key: workload
+            operator: Equal
+            value: gpu
+            effect: NoSchedule
+
+        resources:
+          requests:
+            cpu: 100m
+            memory: 512Mi
+          limits:
+            cpu: 500m
+            memory: 1Gi
+
+        service:
+          enabled: true
+          type: ClusterIP
+          port: 5000
+          containerPort: 5000
+
+        backendStore:
+          databaseMigration: true
+          databaseConnectionCheck: true
+
+          postgres:
+            enabled: true
+            host: postgres
+            port: 5432
+            database: mlflow
+            user: mlflow
+            password: mlflow123
+            driver: psycopg2
+
+        artifactRoot:
+          proxiedArtifactStorage: true
+
+          s3:
+            enabled: true
+            bucket: mlflow-artifacts
+            awsAccessKeyId: mlflowadmin
+            awsSecretAccessKey: mlflowadmin123
+
+        extraArgs:
+          workers: "1"
+
+        extraEnvVars:
+          MLFLOW_S3_ENDPOINT_URL: http://minio.mlflow.svc.cluster.local:9000
+          AWS_DEFAULT_REGION: us-east-1
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: mlflow
+
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

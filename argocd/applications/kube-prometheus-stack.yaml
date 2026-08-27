@@ -1,0 +1,76 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+
+metadata:
+  name: kube-prometheus-stack
+  namespace: infra-tools
+
+spec:
+  project: default
+
+  source:
+    repoURL: https://prometheus-community.github.io/helm-charts
+    chart: kube-prometheus-stack
+    targetRevision: 88.5.4
+
+    helm:
+      releaseName: monitoring
+      values: |
+        grafana:
+          enabled: true
+          service:
+            type: ClusterIP
+          tolerations:
+            - key: diagnostic
+              operator: Equal
+              value: hold
+              effect: NoSchedule
+
+        prometheus:
+          enabled: true
+          service:
+            type: ClusterIP
+          prometheusSpec:
+            tolerations:
+              - key: diagnostic
+                operator: Equal
+                value: hold
+                effect: NoSchedule
+
+        alertmanager:
+          enabled: false
+
+        kubeStateMetrics:
+          enabled: false
+
+        nodeExporter:
+          enabled: false
+
+        prometheusOperator:
+          tolerations:
+            - key: diagnostic
+              operator: Equal
+              value: hold
+              effect: NoSchedule
+
+          admissionWebhooks:
+            patch:
+              tolerations:
+                - key: diagnostic
+                  operator: Equal
+                  value: hold
+                  effect: NoSchedule
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+      - SkipDryRunOnMissingResource=true
